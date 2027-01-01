@@ -85,7 +85,7 @@ aside{position:relative;min-height:0}
 .picture video{object-fit:contain}
 .screen[data-mode=loading] video{opacity:0}
 .shade{background:linear-gradient(to bottom,rgba(2,6,16,.44) 0%,transparent 28%,transparent 48%,rgba(4,7,13,.28) 64%,rgba(3,6,12,.96) 100%);pointer-events:none}
-.shade,.screen-top,.screen-bottom,.transport{transition:opacity .24s}
+.shade,.screen-top,.screen-bottom,.transport{transition:opacity .14s ease-out}
 .screen-top,.screen-bottom{position:absolute;left:1.55rem;right:1.55rem}
 .screen-top,.caption{display:flex;align-items:center}
 .screen-top{gap:.8rem;top:1.2rem}
@@ -132,7 +132,7 @@ input[type=range]::-moz-range-thumb{background:var(--accent);border:0;width:.83r
 .screen[data-mode=frame] .screen-top,.screen[data-mode=frame] .screen-bottom,.screen[data-mode=frame] .transport,.screen[data-mode=frame] .shade,.screen[data-mode=error] .transport,.screen[data-mode=error] .screen-bottom,.screen[data-mode=error] .screen-top{display:none}
 .screen[data-mode=loading] .transport{opacity:0;pointer-events:none}
 .screen.quiet{cursor:none}
-.quiet .screen-top,.quiet .transport,.quiet .screen-bottom,.quiet .shade{opacity:0;pointer-events:none}
+.quiet .screen-top,.quiet .transport,.quiet .screen-bottom,.quiet .shade{opacity:0;pointer-events:none;transition-duration:.22s}
 body.expanded{overflow:hidden}
 .expanded .screen,.screen:fullscreen{position:fixed;inset:0;left:0;top:0;width:100vw;height:100vh;z-index:9;border-radius:0}
 .expanded .screen::before{display:none}
@@ -143,9 +143,22 @@ body.expanded{overflow:hidden}
 #leave-frame{display:none}
 .expanded [data-mode=frame] #leave-frame{
   position:absolute;display:flex;left:3vw;top:4vh;z-index:4;width:3.3rem;height:3.3rem;
-  background:#0a101ed6;opacity:.32;transition:opacity .18s,transform .18s
+  background:#0a101ed6;opacity:.82;transition:opacity .18s,transform .18s
 }
 .expanded [data-mode=frame] #leave-frame:hover,.keys.expanded [data-mode=frame] #leave-frame:focus{opacity:1}
+.expanded #screen.quiet #leave-frame{opacity:0;pointer-events:none}
+/* SilkGO centers a 16:9 video with object-fit:contain. Its desktop toolbar
+   otherwise stays over the picture. During idle, give the embed equal
+   letterbox space above and below, leaving all 16:9 pixels in the same place.
+   Cap the width on ultrawide displays so they also show the whole picture. */
+.expanded .screen[data-mode=frame] .picture{max-width:177.77778vh;margin:0 auto}
+.screen.quiet[data-mode=frame] iframe:not(:active){
+  --margin:max(168px,10vh);
+  top:calc(-1 * var(--margin));height:calc(100% + 2 * var(--margin));
+  /* Events in a cross-origin frame stay there. Let the first movement
+     reach this page and restore the original viewport before the next click. */
+  pointer-events:none;transition:top 0s .16s,height 0s .16s
+}
 #leave-frame .icon{width:1.65rem;height:1.65rem}
 .schedule{flex:1;min-height:0;display:flex;flex-direction:column;gap:.46rem}
 .section-head{display:flex;align-items:center;height:2.25rem;gap:.7rem}

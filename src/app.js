@@ -18,7 +18,10 @@ let guideState = 'loading';
 let visiblePreview = '';
 let currentMinute = -1;
 let expanded = false;
+const hideDelay = 3000;
 let hideTimer, noticeTimer, seekSelection;
+let holding = false;
+let pointerX, pointerY;
 const stationButtons = new Map();
 const player = new Player($('picture'), renderPlayer, notice);
 const panel = new Panel(
@@ -46,13 +49,29 @@ function notice(text) {
 function wake() {
   clearTimeout(hideTimer);
   screen.classList.remove('quiet');
-  if (player.mode !== 'watching' || !player.playing || player.buffering || seekSelection) return;
+  if (holding || seekSelection) return;
   hideTimer = setTimeout(() => {
-    if (!panel.opened && player.playing && !seekSelection) {
-      $('position').hidden = true;
-      screen.classList.add('quiet');
-    }
-  }, 3500);
+    if (panel.opened || holding || seekSelection || player.mode === 'error') return;
+    $('position').hidden = true;
+    screen.classList.add('quiet');
+  }, hideDelay);
+}
+
+function pointerMoved(event) {
+  // TV browsers may emit another move at the same coordinates when an
+  // overlay fades under a parked pointer. Only physical motion restarts it.
+  if (event.clientX === pointerX && event.clientY === pointerY) return;
+  pointerX = event.clientX;
+  pointerY = event.clientY;
+  wake();
+}
+
+function endHold() {
+  if (!holding) return;
+  holding = false;
+  // Some TV browsers skip "change" if a drag ends on its initial value.
+  if (seekSelection) commitSeek();
+  else wake();
 }
 
 function setExpanded(value) {
@@ -283,7 +302,8 @@ function renderPlayer() {
   renderChannels();
   renderTimeline();
   if (focusWasHere && (player.frame || player.mode === 'error')) focusPlayer();
-  wake();
+  // Buffer updates, channel data and the video clock are not user activity.
+  if (player.mode === 'error') wake();
 }
 
 function scrub() {
@@ -351,13 +371,25 @@ $('seek').onpointercancel = () => {
   seekSelection = null;
   $('position').hidden = true;
   renderTimeline();
+  wake();
 };
-screen.addEventListener('mousemove', wake);
+document.addEventListener('pointermove', pointerMoved, { passive: true });
+document.addEventListener('mousemove', pointerMoved, { passive: true });
+screen.addEventListener('pointerdown', () => {
+  // Let the first click on a clear video reveal the controls without
+  // invoking whatever was underneath the parked pointer.
+  if (screen.classList.contains('quiet')) return;
+  holding = true;
+  clearTimeout(hideTimer);
+}, { passive: true });
+document.addEventListener('pointerup', endHold, { passive: true });
+document.addEventListener('pointercancel', endHold, { passive: true });
+window.addEventListener('blur', endHold);
 screen.addEventListener('focusin', wake);
 screen.addEventListener('click', event => {
   // An icon may be replaced during its button handler. Use the original path.
   if (event.composedPath().some(el => el.matches?.('button, input, iframe, #problem, #scrubber'))) return;
-  if (screen.classList.contains('quiet')) wake();
+  if (screen.classList.contains('quiet') && player.mode !== 'idle') wake();
   else togglePlay();
 });
 function syncFullscreen() {
@@ -405,6 +437,7 @@ async function getGuide() {
 }
 
 renderPlayer();
+wake();
 tick();
 getGuide();
 setInterval(tick, 1000);

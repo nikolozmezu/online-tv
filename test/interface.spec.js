@@ -163,3 +163,39 @@ test('the live player fails visibly offline and can be retried', async ({ page, 
   await expect(page.locator('#picture iframe')).toHaveAttribute('src', /chan=imedihd/);
   await expect(page.locator('#problem')).toBeHidden();
 });
+
+test('a stationary pointer hides controls in both views and a single move brings them back', async ({ page }) => {
+  const screen = page.locator('#screen');
+  const transport = page.locator('#transport');
+  const caption = page.locator('.screen-bottom');
+  const top = page.locator('#screen-top');
+  for (const full of [false, true]) {
+    if (full) await page.locator('#expand').click();
+    await page.locator('#play').hover();
+    await expect(transport).toHaveCSS('opacity', '1');
+    await expect(transport).toHaveCSS('opacity', '0', { timeout: 5000 });
+    await expect(caption).toHaveCSS('opacity', '0');
+    await expect(top).toHaveCSS('opacity', '0');
+    await expect(screen).toHaveCSS('cursor', 'none');
+    const box = await screen.boundingBox();
+    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.4);
+    await expect(transport).toHaveCSS('opacity', '1', { timeout: 1000 });
+    await expect(caption).toHaveCSS('opacity', '1');
+    await expect(top).toHaveCSS('opacity', '1');
+    await expect(screen).toHaveAttribute('data-mode', 'idle');
+  }
+});
+
+test('the embedded fullscreen exit fades out and returns on pointer movement', async ({ page }) => {
+  await page.route('https://tv-new.silkgo.ge/**', route => route.fulfill({
+    contentType: 'text/html', body: '<title>Embedded player</title>',
+  }));
+  await page.locator('#ch-gds').click();
+  await page.locator('#embedded-expand').click();
+  const leave = page.locator('#leave-frame');
+  await expect(leave).toHaveCSS('opacity', '0', { timeout: 5200 });
+  await page.mouse.move(410, 225);
+  await expect(leave).not.toHaveCSS('opacity', '0', { timeout: 1000 });
+  await leave.click();
+  await expect(page.locator('body')).not.toHaveClass(/expanded/);
+});
