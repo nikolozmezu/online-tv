@@ -1,0 +1,202 @@
+import Hls from 'hls.js/light';
+import { silkUrl, sourceFor } from './source.js';
+import { HOUR, SECOND } from './time.js';
+
+export class Player {
+  constructor(host, changed, notify) {
+    this.host = host;
+    this.changed = changed;
+    this.notify = notify;
+    this.muted = false;
+    this.mode = 'idle';
+    this.replay = false;
+  }
+
+  reset() {
+    clearTimeout(this.watchdog);
+    const video = this.video;
+    this.video = null;
+    if (this.hls) this.hls.destroy();
+    this.hls = null;
+    if (video) {
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    }
+    this.host.textContent = '';
+    this.frame = null;
+    this.buffering = false;
+    this.source = null;
+    this.replay = false;
+    this.mode = 'idle';
+  }
+
+  get playing() {
+    return this.video && !this.video.paused && !this.video.ended;
+  }
+
+  get position() {
+    if (this.video?.readyState >= 1) {
+      const pdt = this.hls?.playingDate?.getTime();
+      if (Number.isFinite(pdt)) return pdt;
+      if (this.source?.from) return this.source.from + this.video.currentTime * SECOND;
+      const range = this.video.seekable;
+      if (range.length) return Date.now() - (range.end(range.length - 1) - this.video.currentTime) * SECOND;
+    }
+    return this.source?.at ?? Date.now();
+  }
+
+  get atLiveEdge() {
+    if (!this.video) return !this.replay;
+    if (this.source?.type === 'part') return false;
+    if (!this.playing && this.mode === 'watching') return false;
+    const edge = this.hls?.liveSyncPosition;
+    if (Number.isFinite(edge) && this.video.readyState > 0) return this.video.currentTime >= edge - 6;
+    return !this.replay;
+  }
+
+  tune(channel, from = null, useEmbed = false, plain = false) {
+    this.reset();
+    this.channel = channel;
+    const mse = Hls.isSupported();
+    const source = sourceFor(channel, from, Date.now(), useEmbed, mse && !plain);
+    this.source = source;
+    this.replay = source.at !== null;
+
+    if (source.type === 'frame') {
+      this.mode = 'frame';
+      const frame = this.frame = document.createElement('iframe');
+      frame.title = channel.name + ' · SilkGO';
+      frame.allow = 'autoplay; fullscreen; picture-in-picture';
+      frame.allowFullscreen = true;
+      frame.src = silkUrl(channel, source.at, this.muted);
+      this.host.append(frame);
+      this.changed();
+      return;
+    }
+
+    this.mode = 'loading';
+    this.buffering = true;
+    const video = this.video = document.createElement('video');
+    video.playsInline = true;
+    video.muted = this.muted;
+    video.setAttribute('aria-label', channel.name);
+    this.host.append(video);
+    const stillCurrent = () => this.video === video;
+    const fail = () => {
+      if (!stillCurrent()) return;
+      const current = this.atLiveEdge ? null : this.position;
+      // Try the ordinary live playlist if the archive is unavailable, then
+      // the station's public embed. No retry loop on unsupported decoders.
+      if (current == null && source.type === 'event') {
+        this.tune(channel, null, false, true);
+      } else if (navigator.onLine && channel.silk) {
+        this.tune(channel, current, true);
+      } else {
+        this.reset();
+        this.mode = 'error';
+        this.changed();
+      }
+    };
+    const waitForMedia = () => {
+      if (!stillCurrent()) return;
+      this.buffering = true;
+      clearTimeout(this.watchdog);
+      this.watchdog = setTimeout(fail, 16000);
+      this.changed();
+    };
+    const ready = () => {
+      if (!stillCurrent()) return;
+      clearTimeout(this.watchdog);
+      this.mode = 'watching';
+      this.buffering = false;
+      this.changed();
+    };
+    video.addEventListener('playing', ready);
+    video.addEventListener('waiting', waitForMedia);
+    video.addEventListener('pause', () => { if (stillCurrent() && !video.ended) ready(); });
+    video.addEventListener('volumechange', () => {
+      if (!stillCurrent()) return;
+      this.muted = video.muted;
+      this.changed();
+    });
+    video.addEventListener('ended', () => {
+      if (!stillCurrent()) return;
+      const next = source.type === 'part' ? source.from + 2 * HOUR : null;
+      this.tune(channel, next);
+    });
+    waitForMedia();
+    if (mse) {
+      const hls = this.hls = new Hls({
+        startPosition: source.at === null ? -1 : 0,
+        maxBufferLength: 24, maxMaxBufferLength: 45, backBufferLength: 45,
+        liveSyncDurationCount: 2, capLevelToPlayerSize: true,
+        lowLatencyMode: false, enableWorker: true,
+      });
+      let recovered = false;
+      hls.on(Hls.Events.ERROR, (_, data) => {
+        if (!stillCurrent() || !data.fatal) return;
+        if (!recovered && data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          recovered = true;
+          hls.recoverMediaError();
+          waitForMedia();
+        } else fail();
+      });
+      hls.attachMedia(video);
+      hls.loadSource(source.url);
+    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.addEventListener('error', fail);
+      video.src = source.url;
+    } else {
+      fail();
+      return;
+    }
+    this.resume();
+  }
+
+  resume() {
+    const video = this.video;
+    if (!video) return;
+    const promise = video.play();
+    promise?.catch(error => {
+      if (this.video !== video || error.name === 'AbortError') return;
+      if (error.name === 'NotAllowedError') {
+        clearTimeout(this.watchdog);
+        this.buffering = false;
+        this.mode = 'watching';
+        this.changed();
+        this.notify('ჩასართავად დააჭირე ▶');
+      }
+    });
+  }
+
+  toggle() {
+    if (!this.video) return;
+    if (this.video.paused) this.resume();
+    else this.video.pause();
+  }
+
+  seek(target) {
+    if (!this.channel) return;
+    const now = Date.now();
+    const video = this.video;
+    const src = this.source;
+    if (target >= now - 12 * SECOND) {
+      if (this.atLiveEdge && this.playing) return;
+      this.tune(this.channel);
+      return;
+    }
+    if (video?.readyState && this.hls && src.type !== 'live') {
+      const seconds = video.currentTime + (target - this.position) / SECOND;
+      const last = src.type === 'part' ? video.duration : this.hls.liveSyncPosition;
+      if (seconds >= 0 && Number.isFinite(last) && seconds <= last) {
+        this.replay = true;
+        video.currentTime = seconds;
+        this.resume();
+        this.changed();
+        return;
+      }
+    }
+    this.tune(this.channel, target, !!this.frame);
+  }
+}

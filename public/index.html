@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ka">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0b0e14">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>ეთერი · ქართული ტელევიზია</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="preload" href="./ka.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./tbilisi.webp" as="image">
+  <link rel="stylesheet" href="./app.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <h1 class="brand"><img src="./icon.svg" alt="">ეთერი</h1>
+      <nav aria-label="მთავარი მენიუ" id="menu">
+        <button id="all" aria-pressed="true" data-icon="tv">არხები</button>
+        <button id="favorites" aria-pressed="false" data-icon="heart">რჩეულები</button>
+        <button id="guide" data-icon="calendar">პროგრამა</button>
+      </nav>
+      <div class="today" title="თბილისის დრო"><span id="date"></span><time id="clock"></time></div>
+      <button class="icon-button" id="settings" data-icon="settings" aria-label="პარამეტრები" title="პარამეტრები"></button>
+    </header>
+
+    <main>
+      <aside aria-label="ტელეარხები">
+        <div id="channels"></div>
+        <div id="empty" hidden>
+          <span data-icon="heart"></span>
+          <strong>რჩეულები ცარიელია</strong>
+          <p>არხის დასამატებლად დააჭირე გულის ნიშანს.</p>
+          <button class="primary" id="show-all">ყველა არხი</button>
+        </div>
+      </aside>
+      <section class="watch" aria-label="ეთერი და ტელეპროგრამა">
+        <div id="screen" class="screen" data-mode="idle">
+          <div class="picture" id="picture"></div>
+          <div class="shade"></div>
+          <div class="screen-top" id="screen-top">
+            <button id="live" title="პირდაპირი ეთერი"><i></i><span id="live-label">პირდაპირი</span></button>
+            <strong id="station"></strong>
+            <div class="spacer"></div>
+            <button id="favorite" class="bubble" data-icon="heart" aria-label="რჩეულებში დამატება" aria-pressed="false"></button>
+          </div>
+          <div class="transport" id="transport">
+            <button class="bubble skip" id="back" data-icon="back" aria-label="15 წამით უკან" title="15 წამით უკან"></button>
+            <button id="play" class="play" aria-label="ჩართვა" data-icon="play" title="ჩართვა"></button>
+            <button class="bubble skip" id="forward" data-icon="forward" aria-label="15 წამით წინ" title="15 წამით წინ"></button>
+          </div>
+          <div class="screen-bottom">
+            <div class="caption">
+              <div class="playing">
+                <h2 id="title"></h2>
+                <div id="playing-time"></div>
+              </div>
+              <button id="sound" class="icon-button" data-icon="sound" aria-label="ხმის გათიშვა" title="ხმის გათიშვა"></button>
+              <button id="expand" class="icon-button" data-icon="expand" aria-label="სრული ეკრანი" title="სრული ეკრანი"></button>
+            </div>
+            <div class="scrubber" id="scrubber">
+              <input id="seek" type="range" min="0" max="1000" step="1" value="0" aria-label="გადახვევა">
+              <output id="position" for="seek" hidden></output>
+            </div>
+          </div>
+          <div id="loading" hidden><span class="spinner"></span><span>იტვირთება…</span></div>
+          <div id="problem" hidden>
+            <strong>ეთერი ვერ ჩაირთო</strong>
+            <p>შეამოწმე ინტერნეტი ან სცადე სხვა პლეერი.</p>
+            <div class="actions">
+              <button class="primary" data-icon="refresh" id="retry">ხელახლა</button>
+              <button class="soft" id="other">სხვა პლეერი</button>
+            </div>
+          </div>
+          <div id="notice" role="status" hidden></div>
+        </div>
+        <div class="schedule">
+          <div class="section-head">
+            <h2>ტელეპროგრამა</h2>
+            <div id="embedded-actions" hidden>
+              <button class="icon-button" id="embedded-live" data-icon="radio" aria-label="პირდაპირ ეთერზე დაბრუნება" title="პირდაპირ ეთერზე დაბრუნება"></button>
+              <button class="icon-button" id="embedded-favorite" data-icon="heart" aria-label="რჩეულებში დამატება"></button>
+              <button class="icon-button" id="embedded-expand" data-icon="expand" aria-label="სრული ეკრანი" title="სრული ეკრანი"></button>
+            </div>
+            <button id="full-guide">სრულად<span data-icon="right"></span></button>
+          </div>
+          <div id="preview"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <div id="overlay" hidden>
+    <section id="panel" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+      <header>
+        <h2 id="panel-title"></h2>
+        <button class="icon-button" id="close" data-icon="close" aria-label="დახურვა" title="დახურვა"></button>
+      </header>
+      <div id="panel-content"></div>
+    </section>
+  </div>
+  <noscript>ეთერის სანახავად ბრაუზერში ჩართე JavaScript.</noscript>
+</body>
+</html>

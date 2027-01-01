@@ -1,0 +1,11 @@
+.work/
+.cache/
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.log
+.env*
+.DS_Store
+Thumbs.db

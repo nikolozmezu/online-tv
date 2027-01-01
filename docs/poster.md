@@ -1,0 +1,7 @@
+# თბილისის ფონი
+
+საწყისი ეკრანის [ფონი](../public/tbilisi.webp) შექმნილია ჩაშენებული ImageGen-ით. ის მხოლოდ ეთერის ჩართვამდე ჩანს.
+
+## Prompt
+
+Use case: photorealistic-natural. Create an ultra-wide 16:9 establishing photograph for a Georgian online TV player's idle background. Single cinematic helicopter view high above Old Tbilisi, Georgia just after sunset. The Mtkvari river in deep peacock blue winds up into the frame from lower center toward the right, luminous ivory and turquoise glass wave of the Bridge of Peace in the center-right, amber lights on the sinuous riverside roads, a dense old-town hillside of warm houses and Georgian balconies at left with lit Narikala fortress above them, real layered slate-blue mountains in the distance and the distinctive fine silhouette of the illuminated Tbilisi TV tower on the left skyline. Copper peach-pink glow at the distant horizon fading to a rich dusky periwinkle blue sky with elongated glowing wisps of sunset clouds. Lights are already coming on, gold reflections in water, vivid yet natural warm-cool contrast. Authentic travel documentary still, rich dark shadows with visible detail, elegant painterly light but real photographic texture, clean and sophisticated. Compose strong landmarks off-center, gentle negative space around the geometric center for a later play overlay, darker foreground at bottom. Full bleed photograph only. No typography, no logos, no watermark, no play button, no interface, no collage, no border. Landscape 2048x1152.

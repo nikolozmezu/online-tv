@@ -1,0 +1,26 @@
+{
+  "name": "online-tv",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "ქართული ტელევიზია და ტელეპროგრამა Smart TV-სთვის",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "guide": "node scripts/guide.mjs",
+    "start": "node scripts/serve.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:browser": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "6.0.1",
+    "@fontsource-variable/noto-sans-georgian": "6.0.2",
+    "hls.js": "1.7.5"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "esbuild": "0.28.2"
+  }
+}
