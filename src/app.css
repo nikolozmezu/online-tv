@@ -140,6 +140,13 @@ body.expanded{overflow:hidden}
 .expanded .screen-top{top:4vh}
 .expanded .screen-bottom{bottom:4vh}
 .expanded .transport{transform:translate(-50%,-50%) scale(1.15)}
+#leave-frame{display:none}
+.expanded [data-mode=frame] #leave-frame{
+  position:absolute;display:flex;left:3vw;top:4vh;z-index:4;width:3.3rem;height:3.3rem;
+  background:#0a101ed6;opacity:.32;transition:opacity .18s,transform .18s
+}
+.expanded [data-mode=frame] #leave-frame:hover,.keys.expanded [data-mode=frame] #leave-frame:focus{opacity:1}
+#leave-frame .icon{width:1.65rem;height:1.65rem}
 .schedule{flex:1;min-height:0;display:flex;flex-direction:column;gap:.46rem}
 .section-head{display:flex;align-items:center;height:2.25rem;gap:.7rem}
 .section-head h2{font-weight:690;letter-spacing:-.03em;font-size:1.2rem}
@@ -204,7 +211,8 @@ kbd{display:block;background:#283242;padding:.26rem .6rem;border-radius:.4rem;fo
 .primary:hover{background:#7df7de;color:#071b19}
 .soft{background:#27303f}
 
-@media (min-aspect-ratio: 5/3) and (min-width: 961px){
+@media (min-aspect-ratio: 5/3) and (min-width: 850px){
+  :root{font-size:clamp(10.6px,min(1.25vw,2.2222vh),60px)}
   .app{min-height:44rem}
 }
 @media (max-aspect-ratio: 5/3){
@@ -215,7 +223,7 @@ kbd{display:block;background:#283242;padding:.26rem .6rem;border-radius:.4rem;fo
   main{grid-template-columns:22rem minmax(0,1fr)}
   .channel{min-height:5.4rem}
 }
-@media (max-width: 960px), (max-aspect-ratio: 6/5){
+@media (max-width: 849px), (max-width:960px) and (max-aspect-ratio: 5/3), (max-aspect-ratio: 6/5){
   :root{font-size:clamp(14px,1.9vw,20px)}
   .app{max-height:none;height:auto;max-width:66rem;padding:0 1.4rem 1.6rem}
   .top{height:5.1rem}
@@ -291,7 +299,7 @@ kbd{display:block;background:#283242;padding:.26rem .6rem;border-radius:.4rem;fo
   #playing-time{font-size:.74rem}
   #embedded-actions .icon-button{width:2.1rem}
 }
-@media (orientation: landscape) and (max-height: 530px){
+@media (orientation: landscape) and (max-height: 530px) and (max-width:849px){
   :root{font-size:13px}
   .app{max-width:78rem;padding:0 1.2rem}
   .top{height:4.5rem;flex-wrap:nowrap;gap:.5rem}

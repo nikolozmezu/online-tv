@@ -1,5 +1,6 @@
 import Hls from 'hls.js/light';
 import { silkUrl, sourceFor } from './source.js';
+import { silkOrigin } from './channels.js';
 import { HOUR, SECOND } from './time.js';
 
 export class Player {
@@ -50,14 +51,38 @@ export class Player {
     if (!this.video) return !this.replay;
     if (this.source?.type === 'part') return false;
     if (!this.playing && this.mode === 'watching') return false;
+    // A live encoder can run a few segments behind the wall clock. Its normal
+    // delay isn't a viewer-initiated rewind.
+    if (!this.replay) return true;
     const edge = this.hls?.liveSyncPosition;
-    if (Number.isFinite(edge) && this.video.readyState > 0) return this.video.currentTime >= edge - 6;
-    return !this.replay;
+    return Number.isFinite(edge) && this.video.readyState > 0 && this.video.currentTime >= edge - 7;
+  }
+
+  get delay() {
+    const edge = this.hls?.liveSyncPosition;
+    if (this.source?.type === 'event' && Number.isFinite(edge) && this.video?.readyState) {
+      return Math.max(0, edge - this.video.currentTime) * SECOND;
+    }
+    return Math.max(0, Date.now() - this.position);
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    if (this.video) this.video.muted = this.muted;
+    this.frame?.contentWindow?.postMessage({
+      type: 'PLAYER_CONTROL', action: 'TOGGLE_MUTE', muted: this.muted,
+    }, silkOrigin);
+    this.changed();
   }
 
   tune(channel, from = null, useEmbed = false, plain = false) {
     this.reset();
     this.channel = channel;
+    if (navigator.onLine === false) {
+      this.mode = 'error';
+      this.changed();
+      return;
+    }
     const mse = Hls.isSupported();
     const source = sourceFor(channel, from, Date.now(), useEmbed, mse && !plain);
     this.source = source;
@@ -114,7 +139,12 @@ export class Player {
     };
     video.addEventListener('playing', ready);
     video.addEventListener('waiting', waitForMedia);
-    video.addEventListener('pause', () => { if (stillCurrent() && !video.ended) ready(); });
+    video.addEventListener('pause', () => {
+      if (stillCurrent() && !video.ended) {
+        this.replay = true;
+        ready();
+      }
+    });
     video.addEventListener('volumechange', () => {
       if (!stillCurrent()) return;
       this.muted = video.muted;
@@ -189,9 +219,9 @@ export class Player {
     if (video?.readyState && this.hls && src.type !== 'live') {
       const seconds = video.currentTime + (target - this.position) / SECOND;
       const last = src.type === 'part' ? video.duration : this.hls.liveSyncPosition;
-      if (seconds >= 0 && Number.isFinite(last) && seconds <= last) {
-        this.replay = true;
-        video.currentTime = seconds;
+      if (seconds >= 0 && Number.isFinite(last) && (seconds <= last || src.type === 'event')) {
+        this.replay = seconds < last - 7;
+        video.currentTime = Math.min(seconds, last);
         this.resume();
         this.changed();
         return;

@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import { createHash } from 'node:crypto';
 import { mkdir, cp, copyFile, readFile, writeFile } from 'node:fs/promises';
 
 await mkdir('dist', { recursive: true });
@@ -18,3 +19,13 @@ await build({
   format: 'iife', outdir: 'dist', charset: 'utf8',
   external: ['*.woff2', '*.webp'], logLevel: 'info',
 });
+
+// TV browsers can cache their bundles independently of the page. Keep every
+// deployment's HTML, scripts and styles together without invalidating the guide.
+let html = await readFile('public/index.html', 'utf8');
+for (const asset of ['app.js', 'app.css']) {
+  const data = await readFile('dist/' + asset);
+  const revision = createHash('sha256').update(data).digest('hex').slice(0, 12);
+  html = html.replace('./' + asset + '"', './' + asset + '?v=' + revision + '"');
+}
+await writeFile('dist/index.html', html);

@@ -1,5 +1,5 @@
 import { icon } from './icons.js';
-import { atTime, dateText, dayName, midnight, statusAt, timeRange, DAY } from './time.js';
+import { dateText, dayName, entriesForDay, midnight, statusAt, timeRange, DAY } from './time.js';
 import { guidePage } from './channels.js';
 
 export const $ = id => document.getElementById(id);
@@ -130,6 +130,18 @@ export class Panel {
     this.onClose();
   }
 
+  refresh(channel, shows) {
+    const el = document.activeElement;
+    const oldScroll = this.content.querySelector('.shows')?.scrollTop;
+    const key = el?.dataset?.start;
+    const day = el?.dataset?.day;
+    this.guide(channel, shows, this.day, key ? Number(key) : null);
+    const list = this.content.querySelector('.shows');
+    if (list && oldScroll != null) list.scrollTop = oldScroll;
+    if (day) this.content.querySelector('[data-day="' + day + '"]')?.focus({ preventScroll: true });
+    if (el === $('close')) $('close').focus({ preventScroll: true });
+  }
+
   guide(channel, shows, selected = Date.now(), start = null) {
     const now = Date.now();
     this.open('guide', channel.name + ' · პროგრამა');
@@ -149,7 +161,7 @@ export class Panel {
       dates.append(tab);
     }
     this.content.append(dates, list);
-    const entries = shows.filter(show => show.start < this.day + DAY && show.end > this.day);
+    const entries = entriesForDay(shows, this.day);
     let target;
     for (const show of entries) {
       const row = showButton(show, now, item => this.select(channel, shows, item, true));

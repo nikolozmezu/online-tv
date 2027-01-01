@@ -48,7 +48,10 @@ function wake() {
   screen.classList.remove('quiet');
   if (player.mode !== 'watching' || !player.playing || player.buffering || seekSelection) return;
   hideTimer = setTimeout(() => {
-    if (!panel.opened && player.playing && !seekSelection) screen.classList.add('quiet');
+    if (!panel.opened && player.playing && !seekSelection) {
+      $('position').hidden = true;
+      screen.classList.add('quiet');
+    }
   }, 3500);
 }
 
@@ -80,7 +83,10 @@ function fullscreen() {
 }
 
 function focusPlayer() {
-  const target = player.frame || (player.mode === 'error' ? $('retry') : $('play'));
+  // Keep remote focus in the parent until the viewer deliberately enters
+  // the cross-origin player. Its own controls remain pointer-accessible.
+  const target = player.frame ? (expanded ? $('leave-frame') : $('embedded-expand')) :
+    (player.mode === 'error' ? $('retry') : $('play'));
   target.focus({ preventScroll: true });
 }
 
@@ -99,6 +105,9 @@ function start(channel, time = null, useEmbed = false) {
   else if (document.activeElement === document.body || document.activeElement?.closest('#preview')) {
     activeButton().focus({ preventScroll: true });
   }
+  if (!expanded && screen.getBoundingClientRect().top < -1) {
+    screen.scrollIntoView({ block: 'start' });
+  }
   wake();
 }
 
@@ -112,7 +121,7 @@ function selectChannel(channel) {
 
 function togglePlay() {
   if (player.video) player.toggle();
-  else if (player.frame) focusPlayer();
+  else if (player.frame) player.frame.focus();
   else start(selected);
   wake();
 }
@@ -138,6 +147,15 @@ function seekTo(target) {
 function jump(seconds) {
   if (seconds > 0 && (player.mode === 'idle' || (player.atLiveEdge && player.playing))) {
     notice('უკვე პირდაპირ ეთერში ხარ');
+    return;
+  }
+  if (player.mode === 'idle' && selected.archive && seconds < 0) {
+    // The actual live edge can be tens of seconds behind the TV's clock.
+    start(selected);
+    const video = player.video;
+    video?.addEventListener('playing', () => {
+      if (player.video === video) seekTo(player.position + seconds * SECOND);
+    }, { once: true });
     return;
   }
   seekTo(player.position + seconds * SECOND);
@@ -204,6 +222,7 @@ function renderGuide() {
   const key = JSON.stringify([selected.id, guideState, items, atTime(items, now)?.start]);
   if (key === visiblePreview) return;
   visiblePreview = key;
+  if (panel.type === 'guide') panel.refresh(selected, data);
   const target = $('preview');
   const previous = target.contains(document.activeElement) ? document.activeElement.dataset.start : null;
   target.textContent = '';
@@ -234,7 +253,7 @@ function renderTimeline() {
   const live = player.atLiveEdge;
   const text = show?.title || selected.name;
   const timing = (show ? timeRange(show) : 'პირდაპირი ეთერი') +
-    (live ? '' : '  ·  −' + hhmmss(now - current));
+    (live || player.delay < SECOND ? '' : '  ·  −' + hhmmss(player.delay));
   if ($('title').textContent !== text) $('title').textContent = text;
   if ($('playing-time').textContent !== timing) $('playing-time').textContent = timing;
   $('live').classList.toggle('replay', !live);
@@ -275,10 +294,25 @@ function scrub() {
   const percent = 100 * (span.target - span.start) / (span.end - span.start);
   $('seek').value = String(Math.round(percent * 10));
   $('seek').style.setProperty('--played', percent + '%');
-  $('position').hidden = false;
-  $('position').textContent = clock(span.target, true);
-  $('position').style.left = clamp(percent, 7, 93) + '%';
+  showPosition(percent, span.target);
   wake();
+}
+
+function showPosition(percent, time) {
+  const tip = $('position');
+  tip.textContent = clock(time, true);
+  tip.hidden = false;
+  const margin = Math.min(50, 50 * tip.offsetWidth / $('seek').offsetWidth);
+  tip.style.left = clamp(percent, margin, 100 - margin) + '%';
+}
+
+function hoverPosition(event) {
+  if (seekSelection || player.frame || !event.clientX) return;
+  const rect = $('seek').getBoundingClientRect();
+  const { start, end } = playbackWindow(Date.now());
+  const ratio = clamp((event.clientX - rect.left) / rect.width, 0, 1);
+  const time = Math.min(start + ratio * (end - start), Date.now());
+  showPosition(100 * (time - start) / (end - start), time);
 }
 
 function commitSeek() {
@@ -290,9 +324,7 @@ function commitSeek() {
 }
 
 function toggleSound() {
-  player.muted = !player.muted;
-  if (player.video) player.video.muted = player.muted;
-  renderPlayer();
+  player.toggleMute();
 }
 
 function showGuide() { panel.guide(selected, programs()); }
@@ -309,10 +341,12 @@ $('live').onclick = $('embedded-live').onclick = $('retry').onclick = () => star
 $('other').onclick = () => start(selected, null, true);
 $('back').onclick = () => jump(-15);
 $('forward').onclick = () => jump(15);
-$('expand').onclick = $('embedded-expand').onclick = fullscreen;
+$('expand').onclick = $('embedded-expand').onclick = $('leave-frame').onclick = fullscreen;
 $('seek').oninput = scrub;
 $('seek').onchange = commitSeek;
 $('seek').onblur = commitSeek;
+$('seek').onmousemove = hoverPosition;
+$('seek').onmouseleave = () => { if (!seekSelection) $('position').hidden = true; };
 $('seek').onpointercancel = () => {
   seekSelection = null;
   $('position').hidden = true;

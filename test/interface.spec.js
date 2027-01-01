@@ -9,12 +9,13 @@ test.beforeEach(async ({ page }) => {
 
 test('TV and narrow screens keep all programme titles visible', async ({ page }) => {
   for (const [width, height] of [[1280, 720], [1920, 1080], [3840, 2160], [1366, 768],
-    [1024, 576], [1440, 900], [1024, 768], [768, 1024], [390, 844], [320, 640], [844, 390]]) {
+    [1024, 576], [960, 540], [854, 480], [1440, 900], [1024, 768], [768, 1024],
+    [390, 844], [320, 640], [844, 390]]) {
     await page.setViewportSize({ width, height });
     const failures = await page.evaluate(() => {
       const issues = [];
       if (document.documentElement.scrollWidth > innerWidth + 1) issues.push('horizontal overflow');
-      if (innerWidth >= 1024 && innerWidth / innerHeight >= 1.5 &&
+      if (innerWidth >= 850 && innerWidth / innerHeight >= 1.5 &&
         document.documentElement.scrollHeight > innerHeight + 1) issues.push('page scroll');
       for (const el of document.querySelectorAll('.slot,.slot strong,.meta,.channel,.screen,.caption,.section-head')) {
         const r = el.getBoundingClientRect();
@@ -115,4 +116,50 @@ test('incomplete programme data leaves channel selection available', async ({ pa
   await expect(page.locator('.empty-guide')).toBeVisible();
   await expect(page.locator('.channel')).toHaveCount(8);
   await expect(page.locator('#play')).toBeEnabled();
+});
+
+test('moving the TV pointer along the timeline previews the time without tuning', async ({ page }) => {
+  const slider = page.locator('#seek');
+  const box = await slider.boundingBox();
+  await slider.hover({ position: { x: box.width * 0.23, y: box.height / 2 } });
+  await expect(page.locator('#position')).toBeVisible();
+  await expect(page.locator('#position')).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+  await page.locator('#ch-rustavi2').hover();
+  await expect(page.locator('#position')).toBeHidden();
+  await expect(page.locator('#screen')).toHaveAttribute('data-mode', 'idle');
+});
+
+test('the external player can be expanded and closed with pointer or TV keys', async ({ page }) => {
+  await page.route('https://tv-new.silkgo.ge/**', route => route.fulfill({
+    contentType: 'text/html', body: '<title>Embedded player</title>',
+  }));
+  await page.locator('#ch-gds').click();
+  await expect(page.locator('iframe')).toHaveAttribute('src', /chan=gdstv/);
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#embedded-expand')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#leave-frame')).toBeVisible();
+  await page.locator('#leave-frame').click();
+  await expect(page.locator('body')).not.toHaveClass(/expanded/);
+  await page.locator('#embedded-expand').click();
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('body')).not.toHaveClass(/expanded/);
+  await page.locator('#embedded-favorite').click();
+  await page.reload();
+  await expect(page.locator('#ch-gds')).toHaveAttribute('aria-current', 'true');
+  await expect(page.locator('#favorite')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the live player fails visibly offline and can be retried', async ({ page, context }) => {
+  await context.setOffline(true);
+  await page.locator('#play').click();
+  await expect(page.locator('#problem')).toBeVisible();
+  await expect(page.locator('#retry')).toBeEnabled();
+  await context.setOffline(false);
+  await page.route('https://tv-new.silkgo.ge/**', route => route.fulfill({
+    contentType: 'text/html', body: '<title>Embedded player</title>',
+  }));
+  await page.locator('#other').click();
+  await expect(page.locator('#picture iframe')).toHaveAttribute('src', /chan=imedihd/);
+  await expect(page.locator('#problem')).toBeHidden();
 });

@@ -50,6 +50,21 @@ for (const ch of channels) {
       await expect(page.locator('#title')).toHaveText(name, { timeout: 10000 });
       await expect(page.locator('#live-label')).toHaveText('ეთერში დაბრუნება');
     }
+    if (ch.id === 'imedi' || ch.id === 'gds') {
+      await page.locator('#full-guide').click();
+      await page.getByRole('button', { name: 'გუშინ', exact: true }).click();
+      const yesterday = page.locator('.row.past').nth(3);
+      const time = Number(await yesterday.getAttribute('data-start'));
+      const title = await yesterday.locator('strong').textContent();
+      await yesterday.click();
+      const result = await ready(page, ch.id + ' yesterday', true);
+      if (result.embedded) {
+        const frame = page.frameLocator('#picture iframe');
+        await expect(frame.getByText(clock(time), { exact: true }).first()).toBeAttached();
+      } else {
+        await expect(page.locator('#title')).toHaveText(title, { timeout: 10000 });
+      }
+    }
   });
 }
 
@@ -73,4 +88,14 @@ test('direct stream can pause, rewind, seek forward and recover live', async ({ 
   await page.locator('#live').click();
   await ready(page, 'imedi', false);
   await expect(page.locator('#live-label')).toHaveText('პირდაპირი', { timeout: 8000 });
+});
+
+test('from the start screen the first rewind uses the broadcast timeline', async ({ page }) => {
+  await page.goto('./');
+  await page.locator('#sound').click();
+  await page.locator('#back').click();
+  const { embedded } = await ready(page, 'imedi initial rewind', true);
+  expect(embedded).toBe(false);
+  await expect(page.locator('#live-label')).toHaveText('ეთერში დაბრუნება');
+  await expect(page.locator('#playing-time')).toHaveText(/−00:(0[8-9]|1\d|2\d)/);
 });

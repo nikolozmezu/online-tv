@@ -55,7 +55,7 @@ export function bindRemote(api) {
   document.addEventListener('pointerdown', () => document.body.classList.remove('keys'), { passive: true });
   document.addEventListener('keydown', e => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
-    const key = legacy[e.keyCode] || e.key;
+    const key = legacy[e.keyCode] || e.key || '';
     const dx = key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0;
     const dy = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : 0;
     const el = document.activeElement;
@@ -66,6 +66,12 @@ export function bindRemote(api) {
     if (panel.opened) {
       if (panelNavigation(panel, key, el, dx, dy, e.shiftKey)) e.preventDefault();
       else if (ok && key !== 'Enter') { e.preventDefault(); el.click(); }
+      return;
+    }
+    if (key === 'Tab' && api.expanded()) {
+      e.preventDefault();
+      api.wake();
+      focus(neighbor(el, targets(screen), e.shiftKey ? -1 : 1, true));
       return;
     }
     if (back && !api.expanded() && (el === document.body || el.closest('aside'))) return;
@@ -88,7 +94,9 @@ export function bindRemote(api) {
     else if (key.toLowerCase() === 'm') api.toggleSound();
     else if (key.toLowerCase() === 'g' && !api.expanded()) api.showGuide();
     else if (api.expanded()) {
-      if (dx) api.jump(dx * 15);
+      if (ok && el === $('leave-frame')) api.fullscreen();
+      else if (dx && player.frame) player.frame.focus();
+      else if (dx) api.jump(dx * 15);
       else if (dy) api.stepChannel(dy);
       else if (ok && player.mode === 'error') $('retry').click();
       else if (ok) api.togglePlay();
@@ -109,7 +117,10 @@ export function bindRemote(api) {
       if (dy < 0) focus($('full-guide'));
     } else if (el.closest('.section-head')) {
       if (dx) focus(neighbor(el, targets(document.querySelector('.section-head')), dx) || (dx < 0 ? station() : el));
-      if (dy < 0) api.focusPlayer();
+      if (dy < 0) {
+        if (player.frame) player.frame.focus();
+        else api.focusPlayer();
+      }
       if (dy > 0) focus(preview());
     } else if (screen.contains(el)) {
       if (dx) {
