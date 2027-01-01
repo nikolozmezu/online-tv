@@ -11,16 +11,22 @@ async function ready(page, label, wantReplay) {
   const embedded = (await mode.getAttribute('data-mode')) === 'frame';
   const surface = embedded ? page.frameLocator('#picture iframe') : page;
   if (embedded) {
-    // Only count the station, never the pre-roll.
-    const skip = surface.getByRole('button', { name: 'გამოტოვე', exact: true });
-    const brand = surface.getByRole('heading').first();
-    await expect(brand.or(skip).first()).toBeVisible({ timeout: 26000 });
-    if (await skip.isVisible()) {
-      await page.mouse.move(65, 40);
-      if (await skip.isVisible()) await skip.click();
+    const frame = page.locator('#picture iframe');
+    await expect(frame).toHaveAttribute('src', /^https:\/\/tv\.mar\.tv\/\d+$/);
+    await expect(surface.getByText(/შეიძინე პაკეტი|buy a package/i)).toHaveCount(0);
+    if (wantReplay) {
+      // MarTV's time picker and programmes are in its own cross-origin page.
+      const row = surface.locator('.EpgStrip .Programme.Past').first();
+      await expect(row).toBeVisible({ timeout: 17000 });
+      await pressInside(page, row);
+      await expect.poll(() => surface.locator('video').first().evaluate(v =>
+        v.duration > 500 && v.readyState >= 2 && !v.paused), { timeout: 22000 }).toBe(true);
+      const before = await surface.locator('video').first().evaluate(v => v.currentTime);
+      await page.locator('#archive-done').click();
+      await expect(page.locator('#archive-head')).toBeHidden();
+      await expect.poll(() => surface.locator('video').first().evaluate(v => v.currentTime),
+        { timeout: 7500 }).toBeGreaterThan(before + 0.4);
     }
-    await expect(brand).toBeAttached({ timeout: 26000 });
-    if (wantReplay) await expect(surface.getByText('DVR', { exact: true }).first()).toBeAttached({ timeout: 10000 });
   }
   const video = surface.locator('video').last();
   await expect.poll(async () => video.evaluate(v => v.readyState >= 2 && v.videoWidth > 0 && !v.paused),
@@ -30,8 +36,19 @@ async function ready(page, label, wantReplay) {
   const result = await video.evaluate(v => ({
     width: v.videoWidth, height: v.videoHeight, audioDecoded: (v.webkitAudioDecodedByteCount || 0) > 0,
   }));
-  console.log(label, embedded ? 'SilkGO' : 'HLS', wantReplay ? 'archive' : 'live', result);
+  console.log(label, embedded ? 'MarTV' : 'HLS', wantReplay ? 'archive' : 'live', result);
   return { embedded, video };
+}
+
+async function pressInside(page, button) {
+  // Playwright's locator.click uses unscaled child coordinates for a
+  // transformed cross-origin frame. Send a real pointer to the displayed point.
+  const frame = await page.locator('#picture iframe').boundingBox();
+  const [x, y] = await button.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    return [(rect.x + rect.width/2) / innerWidth, (rect.y + rect.height/2) / innerHeight];
+  });
+  await page.mouse.click(frame.x + frame.width * x, frame.y + frame.height * y);
 }
 
 for (const ch of channels) {
@@ -40,16 +57,20 @@ for (const ch of channels) {
     await page.locator('.slot.now').waitFor();
     await page.locator('#sound').click();
     await page.locator('#ch-' + ch.id).click();
-    await ready(page, ch.id, false);
+    const live = await ready(page, ch.id, false);
+    expect(live.embedded).toBe(!ch.stream);
     const past = page.locator('.slot.past');
     const timestamp = Number(await past.getAttribute('data-start'));
     const name = await past.locator('strong').textContent();
     await past.click();
+    if (!ch.archive) {
+      const head = page.locator('#archive-selection');
+      await expect(head).toContainText(name);
+      await expect(head).toContainText(clock(timestamp));
+    }
     const { embedded } = await ready(page, ch.id, true);
-    if (embedded) {
-      const frame = page.frameLocator('#picture iframe');
-      await expect(frame.getByText(clock(timestamp), { exact: true }).first()).toBeAttached();
-    } else {
+    expect(embedded).toBe(!ch.archive);
+    if (!embedded) {
       await expect(page.locator('#title')).toHaveText(name, { timeout: 10000 });
       await expect(page.locator('#live-label')).toHaveText('ეთერში დაბრუნება');
     }
@@ -57,16 +78,17 @@ for (const ch of channels) {
       await page.locator('#full-guide').click();
       await page.getByRole('button', { name: 'გუშინ', exact: true }).click();
       const yesterday = page.locator('.row.past').nth(3);
-      const time = Number(await yesterday.getAttribute('data-start'));
       const title = await yesterday.locator('strong').textContent();
       await yesterday.click();
-      const result = await ready(page, ch.id + ' yesterday', true);
-      if (result.embedded) {
+      if (embedded) {
+        await expect(page.locator('#archive-selection')).toContainText(title);
         const frame = page.frameLocator('#picture iframe');
-        await expect(frame.getByText(clock(time), { exact: true }).first()).toBeAttached();
-      } else {
-        await expect(page.locator('#title')).toHaveText(title, { timeout: 10000 });
+        const previousDay = frame.getByRole('button', { name: 'Older day' }).first();
+        await pressInside(page, previousDay);
+        await expect(frame.getByRole('button', { name: 'Newer day' }).first()).toBeEnabled();
       }
+      const result = await ready(page, ch.id + ' yesterday', true);
+      if (!result.embedded) await expect(page.locator('#title')).toHaveText(title, { timeout: 10000 });
     }
   });
 }
@@ -154,48 +176,85 @@ test('the timeline remains visible for the whole drag and fades after release', 
   await expect(page.locator('.screen-bottom')).toHaveCSS('opacity', '1', { timeout: 1000 });
 });
 
-test('embedded controls clear the whole picture and return without restarting the stream', async ({ page }) => {
+test('MarTV fades on a parked TV pointer and keeps the same stream in both views', async ({ page }) => {
   await page.goto('./');
-  await page.locator('#sound').click();
   await page.locator('#ch-gds').click();
   const { video } = await ready(page, 'GDS controls', false);
-  const frame = page.frameLocator('#picture iframe');
   const viewport = page.locator('#picture iframe');
   const screen = page.locator('#screen');
-  const pause = frame.getByRole('button', { name: 'pause', exact: true }).first();
-  const play = frame.getByRole('button', { name: 'play', exact: true }).first();
+  const frame = page.frameLocator('#picture iframe');
+  const controls = frame.locator('.PlayerHintBadge').first();
+  const visible = () => controls.evaluate(button => {
+    for (let el = button; el; el = el.parentElement) {
+      const style = getComputedStyle(el);
+      if (Number(style.opacity) === 0 || style.visibility === 'hidden' || style.display === 'none') return false;
+    }
+    return true;
+  });
   for (const full of [false, true]) {
-    if (full) await page.locator('#embedded-expand').click();
+    if (full) await page.locator('#frame-size').click();
     const box = await screen.boundingBox();
     const x = Math.round(box.x + box.width / 2);
     const y = Math.round(box.y + box.height / 2);
-    await page.mouse.move(x, y, { steps: 4 });
-    await expect(viewport).toHaveCSS('pointer-events', 'auto');
-    const time = await video.evaluate(v => v.currentTime);
-    await expect(viewport).toHaveCSS('pointer-events', 'none', { timeout: 5500 });
-    await expect.poll(async () => (await pause.boundingBox())?.y).toBeGreaterThan(box.y + box.height);
-    const bounds = await video.boundingBox();
-    const picture = await video.evaluate(v => ({
-      aspect: v.videoWidth / v.videoHeight, fit: getComputedStyle(v).objectFit,
-      position: getComputedStyle(v).objectPosition,
-    }));
-    expect(picture.fit).toBe('contain');
-    expect(picture.position).toBe('50% 50%');
-    expect(Math.abs(bounds.width / picture.aspect - box.height)).toBeLessThan(2);
-    expect(Math.abs(bounds.y + bounds.height / 2 - y)).toBeLessThan(2);
-    expect(await video.evaluate(v => v.currentTime)).toBeGreaterThan(time);
-    await page.mouse.move(x + 3, y + 1);
-    await expect(viewport).toHaveCSS('pointer-events', 'auto', { timeout: 1000 });
-    await expect.poll(async () => (await pause.boundingBox())?.y).toBeLessThan(box.y + box.height);
-    await pause.click({ timeout: 3000 });
+    const t = await video.evaluate(v => v.currentTime);
+    await page.mouse.move(x - 35, y - 40, { steps: 6 });
+    await expect.poll(visible).toBe(true);
+    await expect(viewport).toHaveCSS('pointer-events', 'none', { timeout: 5200 });
+    await expect.poll(visible, { timeout: 5500 }).toBe(false);
+    // Compare the scaled iframe to the site, and the video to the inner
+    // viewport. Child frame coordinates do not include CSS scaling.
+    const bounds = await viewport.boundingBox();
+    const fillsFrame = await video.evaluate(v => {
+      const rect = v.getBoundingClientRect();
+      return Math.abs(rect.width - innerWidth) < 2 && Math.abs(rect.height - innerHeight) < 2;
+    });
+    expect(fillsFrame).toBe(true);
+    expect(Math.abs(bounds.width - box.width)).toBeLessThan(2);
+    expect(Math.abs(bounds.height - box.height)).toBeLessThan(2);
+    expect(await video.evaluate(v => v.currentTime)).toBeGreaterThan(t);
+    await page.mouse.move(x + 10, y + 12, { steps: 4 });
+    await expect.poll(visible).toBe(true);
+    await page.mouse.click(x, y);
     await expect(video).toHaveJSProperty('paused', true);
-    await expect(viewport).toHaveCSS('pointer-events', 'none', { timeout: 5500 });
-    await expect.poll(async () => (await play.boundingBox())?.y).toBeGreaterThan(box.y + box.height);
-    await page.mouse.move(x + 7, y + 4);
-    await play.click({ timeout: 3000 });
+    await expect.poll(visible, { timeout: 6500 }).toBe(false);
+    await page.mouse.move(x + 40, y + 20, { steps: 5 });
+    await expect.poll(visible).toBe(true);
+    await page.mouse.click(x, y);
     await expect(video).toHaveJSProperty('paused', false);
+    await page.mouse.move(box.x + 32, box.y + 31, { steps: 5 });
   }
-  await page.mouse.move(54, 49);
-  await page.locator('#leave-frame').click();
+  await page.locator('#frame-size').click();
   await expect(page.locator('body')).not.toHaveClass(/expanded/);
+});
+
+test('the embedded broadcast fills the player on TV sizes without reloading', async ({ page }) => {
+  let loads = 0;
+  page.on('request', request => {
+    if (request.isNavigationRequest() && request.url() === 'https://tv.mar.tv/26') loads++;
+  });
+  await page.goto('./');
+  await page.locator('#ch-formula').click();
+  const { video } = await ready(page, 'Formula TV sizes', false);
+  const initial = await video.evaluate(v => v.currentTime);
+  const origin = await video.evaluate(() => performance.timeOrigin);
+  const screen = page.locator('#screen');
+  for (const full of [false, true]) {
+    if (full) await page.locator('#embedded-expand').click();
+    for (const [width, height] of [[1920, 1080], [3840, 2160], [1366, 768]]) {
+      await page.setViewportSize({ width, height });
+      await expect.poll(async () => {
+        const box = await screen.boundingBox();
+        const view = await page.locator('#picture iframe').boundingBox();
+        const target = full ? { x: 0, y: 0, width, height } : box;
+        return ['x', 'y', 'width', 'height'].every(key => Math.abs(view[key] - target[key]) < 2);
+      }).toBe(true);
+      await expect.poll(() => video.evaluate(v => {
+        const r = v.getBoundingClientRect();
+        return r.x === 0 && r.y === 0 && r.width === innerWidth && r.height === innerHeight;
+      })).toBe(true);
+    }
+  }
+  await expect.poll(() => video.evaluate(v => v.currentTime)).toBeGreaterThan(initial + 1);
+  expect(await video.evaluate(() => performance.timeOrigin)).toBe(origin);
+  expect(loads).toBe(1);
 });

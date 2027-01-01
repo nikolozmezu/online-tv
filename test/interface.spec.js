@@ -130,16 +130,16 @@ test('moving the TV pointer along the timeline previews the time without tuning'
 });
 
 test('the external player can be expanded and closed with pointer or TV keys', async ({ page }) => {
-  await page.route('https://tv-new.silkgo.ge/**', route => route.fulfill({
+  await page.route('https://tv.mar.tv/**', route => route.fulfill({
     contentType: 'text/html', body: '<title>Embedded player</title>',
   }));
   await page.locator('#ch-gds').click();
-  await expect(page.locator('iframe')).toHaveAttribute('src', /chan=gdstv/);
+  await expect(page.locator('iframe')).toHaveAttribute('src', 'https://tv.mar.tv/13');
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('#embedded-expand')).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.locator('#leave-frame')).toBeVisible();
-  await page.locator('#leave-frame').click();
+  await expect(page.locator('#frame-size')).toHaveAccessibleName('სრული ეკრანიდან გამოსვლა');
+  await page.locator('#frame-size').click();
   await expect(page.locator('body')).not.toHaveClass(/expanded/);
   await page.locator('#embedded-expand').click();
   await page.keyboard.press('Backspace');
@@ -152,15 +152,15 @@ test('the external player can be expanded and closed with pointer or TV keys', a
 
 test('the live player fails visibly offline and can be retried', async ({ page, context }) => {
   await context.setOffline(true);
-  await page.locator('#play').click();
+  await page.locator('#ch-1tv').click();
   await expect(page.locator('#problem')).toBeVisible();
   await expect(page.locator('#retry')).toBeEnabled();
   await context.setOffline(false);
-  await page.route('https://tv-new.silkgo.ge/**', route => route.fulfill({
+  await page.route('https://tv.mar.tv/**', route => route.fulfill({
     contentType: 'text/html', body: '<title>Embedded player</title>',
   }));
   await page.locator('#other').click();
-  await expect(page.locator('#picture iframe')).toHaveAttribute('src', /chan=imedihd/);
+  await expect(page.locator('#picture iframe')).toHaveAttribute('src', 'https://tv.mar.tv/1');
   await expect(page.locator('#problem')).toBeHidden();
 });
 
@@ -187,15 +187,70 @@ test('a stationary pointer hides controls in both views and a single move brings
 });
 
 test('the embedded fullscreen exit fades out and returns on pointer movement', async ({ page }) => {
-  await page.route('https://tv-new.silkgo.ge/**', route => route.fulfill({
+  await page.route('https://tv.mar.tv/**', route => route.fulfill({
     contentType: 'text/html', body: '<title>Embedded player</title>',
   }));
   await page.locator('#ch-gds').click();
   await page.locator('#embedded-expand').click();
-  const leave = page.locator('#leave-frame');
-  await expect(leave).toHaveCSS('opacity', '0', { timeout: 5200 });
+  const leave = page.locator('#frame-size');
+  await expect(leave).toBeHidden({ timeout: 5200 });
   await page.mouse.move(410, 225);
-  await expect(leave).not.toHaveCSS('opacity', '0', { timeout: 1000 });
+  await expect(leave).toBeVisible({ timeout: 1000 });
   await leave.click();
   await expect(page.locator('body')).not.toHaveClass(/expanded/);
+});
+
+test('TV fullscreen hides controls despite repeated focus and tiny pointer jitter', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (SMART-TV; Tizen 8.0)' });
+    // Some televisions can only fill the browser viewport.
+    Object.defineProperty(Element.prototype, 'requestFullscreen', {
+      value: () => Promise.reject(new Error('Unavailable on TV')),
+    });
+  });
+  await page.reload();
+  await page.locator('#expand').click();
+  await expect(page.locator('body')).toHaveClass(/expanded/);
+  const play = page.locator('#play');
+  await play.hover();
+  // Missing pointerup after the TV hands focus to its fullscreen window.
+  await play.dispatchEvent('pointerdown', { pointerId: 5 });
+  await page.evaluate(async () => {
+    const play = document.querySelector('#play');
+    for (let i = 0; i < 21; i++) {
+      play.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 640 + i % 2, clientY: 345 - i % 2 }));
+      await new Promise(resolve => setTimeout(resolve, 185));
+    }
+  });
+  await expect(play).toBeHidden({ timeout: 500 });
+  await expect(page.locator('#sound')).toBeHidden();
+  await page.mouse.move(663, 362);
+  await expect(play).toBeVisible();
+  await expect(page.locator('#sound')).toBeVisible();
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('body')).not.toHaveClass(/expanded/);
+});
+
+test('archive and fullscreen preserve one public channel page', async ({ page }) => {
+  let requests = 0;
+  await page.route('https://tv.mar.tv/**', route => {
+    requests++;
+    return route.fulfill({ contentType: 'text/html', body: '<title>Channel</title>' });
+  });
+  await page.locator('#ch-gds').click();
+  await page.locator('#picture iframe').waitFor();
+  const past = page.locator('.slot.past');
+  const title = await past.locator('strong').textContent();
+  await past.click();
+  await expect(page.locator('#archive-selection')).toContainText(title);
+  await page.locator('#archive-done').click();
+  await expect(page.locator('#archive-head')).toBeHidden();
+  await page.locator('#frame-size').click();
+  await page.locator('#frame-archive').click();
+  await expect(page.locator('#archive-head')).toBeVisible();
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('#archive-head')).toBeHidden();
+  await expect(page.locator('body')).toHaveClass(/expanded/);
+  await expect.poll(() => requests).toBe(1);
 });

@@ -1,6 +1,5 @@
 import Hls from 'hls.js/light';
-import { silkUrl, sourceFor } from './source.js';
-import { silkOrigin } from './channels.js';
+import { sourceFor } from './source.js';
 import { HOUR, SECOND } from './time.js';
 
 export class Player {
@@ -67,11 +66,12 @@ export class Player {
   }
 
   toggleMute() {
+    if (this.frame) {
+      this.notify('ხმა შეცვალე ვიდეოს ზედა მარჯვენა კუთხეში');
+      return;
+    }
     this.muted = !this.muted;
     if (this.video) this.video.muted = this.muted;
-    this.frame?.contentWindow?.postMessage({
-      type: 'PLAYER_CONTROL', action: 'TOGGLE_MUTE', muted: this.muted,
-    }, silkOrigin);
     this.changed();
   }
 
@@ -91,10 +91,11 @@ export class Player {
     if (source.type === 'frame') {
       this.mode = 'frame';
       const frame = this.frame = document.createElement('iframe');
-      frame.title = channel.name + ' · SilkGO';
-      frame.allow = 'autoplay; fullscreen; picture-in-picture';
-      frame.allowFullscreen = true;
-      frame.src = silkUrl(channel, source.at, this.muted);
+      frame.title = channel.name + ' · MarTV';
+      // Keep our controls and inactivity handling in the fullscreen document.
+      // A nested fullscreen player would be outside the site's layout.
+      frame.allow = "autoplay; picture-in-picture; fullscreen 'none'";
+      frame.src = source.url;
       this.host.append(frame);
       this.changed();
       return;
@@ -103,7 +104,9 @@ export class Player {
     this.mode = 'loading';
     this.buffering = true;
     const video = this.video = document.createElement('video');
+    video.controls = false;
     video.playsInline = true;
+    video.setAttribute('webkit-playsinline', '');
     video.muted = this.muted;
     video.setAttribute('aria-label', channel.name);
     this.host.append(video);
@@ -115,7 +118,7 @@ export class Player {
       // the station's public embed. No retry loop on unsupported decoders.
       if (current == null && source.type === 'event') {
         this.tune(channel, null, false, true);
-      } else if (navigator.onLine && channel.silk) {
+      } else if (navigator.onLine && channel.mar) {
         this.tune(channel, current, true);
       } else {
         this.reset();
@@ -211,6 +214,10 @@ export class Player {
     const now = Date.now();
     const video = this.video;
     const src = this.source;
+    if (this.frame) {
+      this.notify('გადახვევისთვის გამოიყენე ღილაკები ვიდეოს ქვემოთ');
+      return;
+    }
     if (target >= now - 12 * SECOND) {
       if (this.atLiveEdge && this.playing) return;
       this.tune(this.channel);
@@ -227,6 +234,6 @@ export class Player {
         return;
       }
     }
-    this.tune(this.channel, target, !!this.frame);
+    this.tune(this.channel, target);
   }
 }

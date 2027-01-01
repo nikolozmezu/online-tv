@@ -4,6 +4,7 @@ import { decorate } from './icons.js';
 import { atTime, preview, clock, dateText, timeRange, clamp, hhmmss, SECOND, DAY } from './time.js';
 import { $, makeChannel, emptyGuide, setIcon, showButton, storageGet, storageSet, Panel } from './ui.js';
 import { bindRemote } from './remote.js';
+import { FrameView } from './frame.js';
 
 decorate();
 const screen = $('screen');
@@ -21,9 +22,11 @@ let expanded = false;
 const hideDelay = 3000;
 let hideTimer, noticeTimer, seekSelection;
 let holding = false;
-let pointerX, pointerY;
+let pointerX, pointerY, lastActivity;
+const tvPointer = /Tizen|Smart[- ]?TV|HbbTV|Web0S|WebOS/i.test(navigator.userAgent);
 const stationButtons = new Map();
 const player = new Player($('picture'), renderPlayer, notice);
+const frameView = new FrameView(() => wake());
 const panel = new Panel(
   time => start(selected, time),
   useEmbed => start(selected, null, useEmbed),
@@ -47,22 +50,28 @@ function notice(text) {
 }
 
 function wake() {
+  lastActivity = performance.now();
   clearTimeout(hideTimer);
   screen.classList.remove('quiet');
-  if (holding || seekSelection) return;
-  hideTimer = setTimeout(() => {
-    if (panel.opened || holding || seekSelection || player.mode === 'error') return;
-    $('position').hidden = true;
-    screen.classList.add('quiet');
-  }, hideDelay);
+  hideTimer = setTimeout(hideIfIdle, hideDelay);
+}
+
+function hideIfIdle() {
+  if (panel.opened || frameView.archive || holding || seekSelection || player.mode === 'error') return;
+  if (performance.now() - lastActivity < hideDelay - 8 || screen.classList.contains('quiet')) return;
+  $('position').hidden = true;
+  screen.classList.add('quiet');
 }
 
 function pointerMoved(event) {
-  // TV browsers may emit another move at the same coordinates when an
-  // overlay fades under a parked pointer. Only physical motion restarts it.
-  if (event.clientX === pointerX && event.clientY === pointerY) return;
-  pointerX = event.clientX;
-  pointerY = event.clientY;
+  // Pointer and compatibility mouse events can report the same point using
+  // fractional vs integral coordinates. Ignore small, stationary TV jitter.
+  const x = Math.round(event.clientX);
+  const y = Math.round(event.clientY);
+  const slop = tvPointer ? 2 : 0;
+  if (Math.abs(x - pointerX) <= slop && Math.abs(y - pointerY) <= slop) return;
+  pointerX = x;
+  pointerY = y;
   wake();
 }
 
@@ -78,11 +87,13 @@ function setExpanded(value) {
   expanded = value;
   document.body.classList.toggle('expanded', expanded);
   setIcon($('expand'), value ? 'shrink' : 'expand', value ? 'შემცირება' : 'სრული ეკრანი');
+  setIcon($('frame-size'), value ? 'shrink' : 'expand', value ? 'სრული ეკრანიდან გამოსვლა' : 'სრული ეკრანი');
+  frameView.fit();
+  wake();
   if (!value) {
     const target = player.frame ? $('embedded-expand') : $('expand');
     target.focus({ preventScroll: true });
   }
-  wake();
 }
 
 function fullscreen() {
@@ -92,11 +103,13 @@ function fullscreen() {
     setExpanded(false);
     return;
   }
-  // CSS also fills the viewport on TV browsers without the Fullscreen API.
+  // Fullscreen the document. Keep playback inline so the TV browser does
+  // not replace the site player with a different set of video controls.
   setExpanded(true);
   try {
-    const req = screen.requestFullscreen || screen.webkitRequestFullscreen;
-    req?.call(screen)?.catch(() => {});
+    const page = document.documentElement;
+    const req = page.requestFullscreen || page.webkitRequestFullscreen;
+    req?.call(page)?.catch(() => {});
   } catch { /* The CSS view is already active. */ }
   focusPlayer();
 }
@@ -104,14 +117,20 @@ function fullscreen() {
 function focusPlayer() {
   // Keep remote focus in the parent until the viewer deliberately enters
   // the cross-origin player. Its own controls remain pointer-accessible.
-  const target = player.frame ? (expanded ? $('leave-frame') : $('embedded-expand')) :
+  const target = frameView.archive ? $('archive-done') :
+    player.frame ? (expanded ? $('frame-size') : $('embedded-expand')) :
     (player.mode === 'error' ? $('retry') : $('play'));
   target.focus({ preventScroll: true });
 }
 
 function start(channel, time = null, useEmbed = false) {
   if (!channel) return;
+  if (selected === channel && player.frame && time !== null && !channel.archive) {
+    frameView.showArchive(time, atTime(programs(), time));
+    return;
+  }
   selected = channel;
+  holding = false;
   seekSelection = null;
   $('position').hidden = true;
   $('notice').hidden = true;
@@ -119,7 +138,8 @@ function start(channel, time = null, useEmbed = false) {
   if (onlyFavorites && !favorites.has(channel.id)) filter(false);
   player.tune(channel, time, useEmbed);
   renderGuide();
-  if (expandOnPlay && !expanded) fullscreen();
+  if (frameView.archive) focusPlayer();
+  else if (expandOnPlay && !expanded) fullscreen();
   else if (expanded) focusPlayer();
   else if (document.activeElement === document.body || document.activeElement?.closest('#preview')) {
     activeButton().focus({ preventScroll: true });
@@ -249,7 +269,7 @@ function renderGuide() {
     target.append(emptyGuide(guideState === 'loading' ? 'პროგრამა იტვირთება…' : 'პროგრამა დროებით მიუწვდომელია.'));
   } else {
     for (const show of items) {
-      const slot = showButton(show, now, item => panel.select(selected, programs(), item), true);
+      const slot = showButton(show, now, item => panel.select(selected, programs(), item), true, !!selected.archive);
       target.append(slot);
     }
   }
@@ -292,7 +312,9 @@ function renderTimeline() {
 function renderPlayer() {
   const focusWasHere = screen.contains(document.activeElement);
   screen.dataset.mode = player.mode;
+  frameView.sync(player, player.frame && atTime(programs(), player.source.at));
   $('problem').hidden = player.mode !== 'error';
+  $('other').hidden = !selected.mar;
   $('loading').hidden = !player.buffering;
   $('embedded-actions').hidden = !player.frame;
   $('station').textContent = selected.name;
@@ -361,7 +383,7 @@ $('live').onclick = $('embedded-live').onclick = $('retry').onclick = () => star
 $('other').onclick = () => start(selected, null, true);
 $('back').onclick = () => jump(-15);
 $('forward').onclick = () => jump(15);
-$('expand').onclick = $('embedded-expand').onclick = $('leave-frame').onclick = fullscreen;
+$('expand').onclick = $('embedded-expand').onclick = $('frame-size').onclick = fullscreen;
 $('seek').oninput = scrub;
 $('seek').onchange = commitSeek;
 $('seek').onblur = commitSeek;
@@ -375,35 +397,42 @@ $('seek').onpointercancel = () => {
 };
 document.addEventListener('pointermove', pointerMoved, { passive: true });
 document.addEventListener('mousemove', pointerMoved, { passive: true });
-screen.addEventListener('pointerdown', () => {
-  // Let the first click on a clear video reveal the controls without
-  // invoking whatever was underneath the parked pointer.
-  if (screen.classList.contains('quiet')) return;
+// Only an actual scrub can suspend hiding. A TV may change focus during
+// fullscreen entry and never deliver a matching pointerup on a button.
+$('seek').addEventListener('pointerdown', event => {
   holding = true;
-  clearTimeout(hideTimer);
+  wake();
+  try { $('seek').setPointerCapture(event.pointerId); } catch { /* optional on TV */ }
 }, { passive: true });
+$('seek').addEventListener('lostpointercapture', endHold);
 document.addEventListener('pointerup', endHold, { passive: true });
 document.addEventListener('pointercancel', endHold, { passive: true });
 window.addEventListener('blur', endHold);
-screen.addEventListener('focusin', wake);
 screen.addEventListener('click', event => {
   // An icon may be replaced during its button handler. Use the original path.
-  if (event.composedPath().some(el => el.matches?.('button, input, iframe, #problem, #scrubber'))) return;
+  if (event.composedPath().some(el => el.matches?.('button, input, iframe, #problem, #scrubber'))) {
+    wake();
+    return;
+  }
+  if (frameView.archive) return;
   if (screen.classList.contains('quiet') && player.mode !== 'idle') wake();
   else togglePlay();
 });
 function syncFullscreen() {
   if (expanded && !document.fullscreenElement && !document.webkitFullscreenElement) setExpanded(false);
+  frameView.fit();
 }
 document.addEventListener('fullscreenchange', syncFullscreen);
 document.addEventListener('webkitfullscreenchange', syncFullscreen);
 bindRemote({
-  panel, player, wake, togglePlay, toggleSound, fullscreen, stepChannel, jump,
+  panel, player, frameView, wake, togglePlay, toggleSound, fullscreen, stepChannel, jump,
   expanded: () => expanded, focusPlayer, activeButton, showGuide,
   tuneNumber: n => start(channels[n - 1]),
 });
 
 function tick() {
+  // Also check elapsed time when a TV throttles a pending timeout.
+  hideIfIdle();
   const now = Date.now();
   const minute = Math.floor(now / 60000);
   if (minute !== currentMinute) {

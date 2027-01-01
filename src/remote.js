@@ -68,9 +68,19 @@ export function bindRemote(api) {
       else if (ok && key !== 'Enter') { e.preventDefault(); el.click(); }
       return;
     }
+    if (api.frameView.archive) {
+      if (back || (ok && el === $('archive-done'))) {
+        e.preventDefault();
+        api.frameView.closeArchive();
+      } else if (dy || dx || key === 'Tab') {
+        e.preventDefault();
+        player.frame.focus();
+      }
+      return;
+    }
+    if (key === 'Tab') api.wake();
     if (key === 'Tab' && api.expanded()) {
       e.preventDefault();
-      api.wake();
       focus(neighbor(el, targets(screen), e.shiftKey ? -1 : 1, true));
       return;
     }
@@ -79,8 +89,8 @@ export function bindRemote(api) {
         'MediaRewind', 'MediaFastForward', 'ChannelUp', 'ChannelDown', 'PageUp', 'PageDown',
         'f', 'F', 'm', 'M', 'g', 'G'].includes(key) && !/^[1-8]$/.test(key)) return;
     e.preventDefault();
-    api.wake();
     if (e.repeat && (ok || back || key === ' ')) return;
+    api.wake();
     if (back) {
       if (api.expanded()) api.fullscreen();
       else focus(station());
@@ -94,8 +104,12 @@ export function bindRemote(api) {
     else if (key.toLowerCase() === 'm') api.toggleSound();
     else if (key.toLowerCase() === 'g' && !api.expanded()) api.showGuide();
     else if (api.expanded()) {
-      if (ok && el === $('leave-frame')) api.fullscreen();
-      else if (dx && player.frame) player.frame.focus();
+      if (ok && el.closest('#frame-tools')) el.click();
+      else if (dx && player.frame) {
+        if (el === $('frame-size') && dx > 0) focus($('frame-archive'));
+        else if (el === $('frame-archive') && dx < 0) focus($('frame-size'));
+        else player.frame.focus();
+      }
       else if (dx) api.jump(dx * 15);
       else if (dy) api.stepChannel(dy);
       else if (ok && player.mode === 'error') $('retry').click();

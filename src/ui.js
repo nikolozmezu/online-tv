@@ -66,7 +66,7 @@ function link(href, title) {
 
 const labels = { past: 'გასული', now: 'ახლა', future: 'შემდეგ' };
 
-export function showButton(show, now, onSelect, small = false) {
+export function showButton(show, now, onSelect, small = false, direct = true) {
   const state = statusAt(show, now);
   const el = button((small ? 'slot' : 'row') + ' ' + state, null, () => onSelect(show));
   el.dataset.start = show.start;
@@ -83,7 +83,8 @@ export function showButton(show, now, onSelect, small = false) {
     if (state === 'now') el.append(badge);
     else el.insertAdjacentHTML('beforeend', icon(state === 'past' ? 'play' : 'clock'));
   }
-  const action = state === 'future' ? 'გადაცემის შესახებ' : 'დაწყებიდან ყურება';
+  const action = state === 'future' ? 'გადაცემის შესახებ' :
+    direct ? 'დაწყებიდან ყურება' : 'არქივში მოძებნა';
   el.setAttribute('aria-label', [time.textContent, show.title, action].join(' · '));
   el.title = show.title + ' · ' + action;
   return el;
@@ -164,7 +165,7 @@ export class Panel {
     const entries = entriesForDay(shows, this.day);
     let target;
     for (const show of entries) {
-      const row = showButton(show, now, item => this.select(channel, shows, item, true));
+      const row = showButton(show, now, item => this.select(channel, shows, item, true), false, !!channel.archive);
       if (start ? show.start === start : statusAt(show, now) === 'now') target = row;
       list.append(row);
     }
@@ -208,8 +209,8 @@ export class Panel {
     expand.setAttribute('aria-pressed', String(autoFullscreen));
     expand.append(node('span', 'switch'));
     box.append(expand);
-    if (channel.stream) {
-      const alternate = button('option', hasVideo ? 'SilkGO პლეერი' : 'საიტის პლეერი', () => {
+    if (channel.stream && channel.mar) {
+      const alternate = button('option', hasVideo ? 'MarTV პლეერი' : 'საიტის პლეერი', () => {
         this.close();
         this.onSource(hasVideo);
       });
@@ -223,7 +224,7 @@ export class Panel {
       line.append(node('kbd', '', keys), node('span', '', text));
       box.append(line);
     }
-    box.append(node('p', 'help', 'SilkGO-ზე კურსორი ვიდეოს მიიტანე. გადახვევა და ხმა მისივე ღილაკებით იმართება. არქივის ხანგრძლივობას არხი განსაზღვრავს.'),
+    box.append(node('p', 'help', 'MarTV-ზე ხმა და გადახვევა ვიდეოზევე იმართება. არქივის გასახსნელად დააჭირე საათის ნიშანს. ჩანაწერის არჩევის შემდეგ დააჭირე „ვიდეოზე დაბრუნებას“.'),
       link(channel.source, channel.name + ' · წყაროს გახსნა'));
     this.content.append(box);
     expand.focus();

@@ -39,7 +39,17 @@
       <section class="watch" aria-label="ეთერი და ტელეპროგრამა">
         <div id="screen" class="screen" data-mode="idle">
           <div class="picture" id="picture"></div>
-          <button id="leave-frame" class="bubble" data-icon="shrink" aria-label="სრული ეკრანიდან გამოსვლა" title="სრული ეკრანიდან გამოსვლა"></button>
+          <div id="frame-tools">
+            <button id="frame-size" class="bubble" data-icon="expand" aria-label="სრული ეკრანი" title="სრული ეკრანი"></button>
+            <button id="frame-archive" class="bubble" data-icon="clock" aria-label="MarTV არქივი" title="არქივი"></button>
+          </div>
+          <div id="archive-head" hidden>
+            <div>
+              <strong id="archive-selection"></strong>
+              <span id="archive-hint"></span>
+            </div>
+            <button id="archive-done" class="primary"><span data-icon="play"></span>ვიდეოზე დაბრუნება</button>
+          </div>
           <div class="shade"></div>
           <div class="screen-top" id="screen-top">
             <button id="live" title="პირდაპირი ეთერი"><i></i><span id="live-label">პირდაპირი</span></button>

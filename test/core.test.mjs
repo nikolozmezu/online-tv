@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { channels } from '../src/channels.js';
 import { atTime, clamp, clock, dateText, dayName, DAY, entriesForDay, HOUR, midnight, preview, statusAt, hhmmss } from '../src/time.js';
 import { normalize, parseTimestamp, validShows } from '../scripts/normalize.mjs';
-import { silkUrl, sourceFor } from '../src/source.js';
+import { sourceFor } from '../src/source.js';
 
 const now = Date.parse('2027-01-01T20:10:00Z');
 const list = [
@@ -16,8 +16,9 @@ const item = { channelId: 4, title: '  შესავალი   გადა�
 
 test('eight distinct stations use stable HTTPS endpoints', () => {
   assert.equal(channels.length, 8);
-  for (const key of ['id', 'silk', 'magti']) assert.equal(new Set(channels.map(c => c[key])).size, 8);
+  for (const key of ['id', 'magti']) assert.equal(new Set(channels.map(c => c[key])).size, 8);
   for (const ch of channels) {
+    assert.ok(ch.stream || Number.isInteger(ch.mar));
     assert.equal(new URL(ch.source).protocol, 'https:');
     if (ch.stream) assert.equal(new URL(ch.stream).protocol, 'https:');
   }
@@ -72,19 +73,18 @@ test('DVR starts at requested time, limiting long archive playlists', () => {
   assert.ok(old.url.endsWith('-7200.m3u8'));
   assert.equal(sourceFor(ch, now + 5000, now).at, null);
   assert.equal(sourceFor(ch, null, now, false, false).type, 'live');
-  assert.equal(sourceFor(ch, now - HOUR, now, false, false).type, 'frame');
-  assert.equal(sourceFor(ch, null, now, true).type, 'frame');
+  assert.equal(sourceFor(ch, now - HOUR, now, false, false).type, 'event');
+  assert.equal(sourceFor(ch, null, now, true).type, 'event');
 });
 
-test('public embed deep links preserve the instant and avoid user credentials', () => {
-  for (const ch of channels) {
-    const url = new URL(silkUrl(ch, now, true));
-    assert.equal(url.origin, 'https://tv-new.silkgo.ge');
-    assert.equal(url.searchParams.get('chan'), ch.silk);
-    assert.equal(url.searchParams.get('playerMuted'), 'true');
-    const instant = Date.parse(url.searchParams.get('date') + 'T' + url.searchParams.get('time'));
-    assert.equal(instant, now);
-    assert.equal(new URL(silkUrl(ch, null, false)).searchParams.has('time'), false);
+test('the public web player uses only channel pages, retaining the chosen time locally', () => {
+  const pages = { rustavi2: 4, gds: 13, tvpirveli: 8, '1tv': 1, formula: 26, palitra: 30, bmg: 10 };
+  for (const ch of channels.filter(c => c.mar)) {
+    assert.equal(ch.mar, pages[ch.id]);
+    for (const at of [null, now - HOUR]) {
+      const source = sourceFor(ch, at, now, true);
+      assert.deepEqual(source, { type: 'frame', url: 'https://tv.mar.tv/' + ch.mar, at });
+    }
   }
   assert.equal(sourceFor(channels[2], now - HOUR, now).type, 'frame');
   assert.equal(sourceFor(channels[6], now - HOUR, now).type, 'frame');

@@ -82,7 +82,10 @@ aside{position:relative;min-height:0}
 .picture,.shade,.picture video,.picture iframe{position:absolute;inset:0;top:0;left:0;bottom:0;right:0;width:100%;height:100%;border:0;display:block}
 .picture{background:#040507}
 .screen[data-mode=idle] .picture,.screen[data-mode=loading] .picture,.screen[data-mode=error] .picture{background:#101923 url('./tbilisi.webp') center center/cover no-repeat}
-.picture video{object-fit:contain}
+.picture video{object-fit:contain;pointer-events:none}
+.picture video::-webkit-media-controls{display:none!important}
+.picture video::-webkit-media-controls-enclosure{display:none!important}
+.picture iframe{top:50%;left:50%;bottom:auto;right:auto;transform-origin:center}
 .screen[data-mode=loading] video{opacity:0}
 .shade{background:linear-gradient(to bottom,rgba(2,6,16,.44) 0%,transparent 28%,transparent 48%,rgba(4,7,13,.28) 64%,rgba(3,6,12,.96) 100%);pointer-events:none}
 .shade,.screen-top,.screen-bottom,.transport{transition:opacity .14s ease-out}
@@ -131,35 +134,40 @@ input[type=range]::-moz-range-thumb{background:var(--accent);border:0;width:.83r
 .actions{display:flex;gap:.7rem;margin-top:1rem}
 .screen[data-mode=frame] .screen-top,.screen[data-mode=frame] .screen-bottom,.screen[data-mode=frame] .transport,.screen[data-mode=frame] .shade,.screen[data-mode=error] .transport,.screen[data-mode=error] .screen-bottom,.screen[data-mode=error] .screen-top{display:none}
 .screen[data-mode=loading] .transport{opacity:0;pointer-events:none}
-.screen.quiet{cursor:none}
-.quiet .screen-top,.quiet .transport,.quiet .screen-bottom,.quiet .shade{opacity:0;pointer-events:none;transition-duration:.22s}
-body.expanded{overflow:hidden}
-.expanded .screen,.screen:fullscreen{position:fixed;inset:0;left:0;top:0;width:100vw;height:100vh;z-index:9;border-radius:0}
-.expanded .screen::before{display:none}
+.screen.quiet,.screen.quiet *{cursor:none!important}
+.quiet .screen-top,.quiet .transport,.quiet .screen-bottom,.quiet .shade,.quiet #frame-tools{
+  opacity:0;visibility:hidden;pointer-events:none;transition:opacity .18s,visibility 0s .18s
+}
+body.expanded,body.archive-view{overflow:hidden}
+.expanded .screen,.archive-view .screen{position:fixed;inset:0;left:0;top:0;width:100vw;height:100vh;z-index:9;border-radius:0}
+.expanded .screen::before,.archive-view .screen::before{display:none}
 .expanded .screen-top,.expanded .screen-bottom{left:4vw;right:4vw}
 .expanded .screen-top{top:4vh}
 .expanded .screen-bottom{bottom:4vh}
 .expanded .transport{transform:translate(-50%,-50%) scale(1.15)}
-#leave-frame{display:none}
-.expanded [data-mode=frame] #leave-frame{
-  position:absolute;display:flex;left:3vw;top:4vh;z-index:4;width:3.3rem;height:3.3rem;
-  background:#0a101ed6;opacity:.82;transition:opacity .18s,transform .18s
+#frame-tools{display:none}
+body:not(.archive-view) [data-mode=frame] #frame-tools{
+  position:absolute;display:flex;align-items:center;gap:.68rem;left:2.8%;top:4.4%;z-index:4
 }
-.expanded [data-mode=frame] #leave-frame:hover,.keys.expanded [data-mode=frame] #leave-frame:focus{opacity:1}
-.expanded #screen.quiet #leave-frame{opacity:0;pointer-events:none}
-/* SilkGO centers a 16:9 video with object-fit:contain. Its desktop toolbar
-   otherwise stays over the picture. During idle, give the embed equal
-   letterbox space above and below, leaving all 16:9 pixels in the same place.
-   Cap the width on ultrawide displays so they also show the whole picture. */
-.expanded .screen[data-mode=frame] .picture{max-width:177.77778vh;margin:0 auto}
-.screen.quiet[data-mode=frame] iframe:not(:active){
-  --margin:max(168px,10vh);
-  top:calc(-1 * var(--margin));height:calc(100% + 2 * var(--margin));
-  /* Events in a cross-origin frame stay there. Let the first movement
-     reach this page and restore the original viewport before the next click. */
-  pointer-events:none;transition:top 0s .16s,height 0s .16s
+#frame-tools .bubble{width:3rem;height:3rem;background:#0a101ed6}
+#frame-tools .bubble:hover,.keys #frame-tools .bubble:focus{background:#234345}
+#frame-tools .icon{width:1.5rem;height:1.5rem}
+.expanded #frame-tools .bubble{width:3.4rem;height:3.4rem}
+/* Movement inside a cross-origin frame cannot bubble to our page. Return the
+   first move to the parent, then allow the player to receive input again. */
+.screen.quiet[data-mode=frame] iframe:not(:active){pointer-events:none}
+.archive-view .screen{display:flex;flex-direction:column;background:var(--bg);cursor:default}
+.archive-view .screen .picture{order:2;position:relative;flex:1;min-height:0;height:auto;overflow:hidden}
+#archive-head{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.68rem 2rem}
+#archive-head div{min-width:0}
+#archive-head strong{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;font-size:1.16rem}
+#archive-hint{color:var(--muted);font-size:.91rem}
+#archive-done{flex:none;white-space:nowrap}
+@media(max-width:620px){
+  #archive-head{padding:.6rem 1rem;flex-wrap:wrap;gap:.4rem}
+  #archive-head div{width:100%}
+  #archive-done{width:100%}
 }
-#leave-frame .icon{width:1.65rem;height:1.65rem}
 .schedule{flex:1;min-height:0;display:flex;flex-direction:column;gap:.46rem}
 .section-head{display:flex;align-items:center;height:2.25rem;gap:.7rem}
 .section-head h2{font-weight:690;letter-spacing:-.03em;font-size:1.2rem}
